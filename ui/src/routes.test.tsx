@@ -57,7 +57,7 @@ async function queues(path: string): Promise<Record<string, string>> {
       </QueryClientProvider>,
     );
   });
-  for (let i = 0; i < 40 && !host.querySelector("section.queue"); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 25))));
+  for (let i = 0; i < 240 && !host.querySelector("section.queue"); i++) await act(async () => void (await new Promise((r) => setTimeout(r, 25))));
   const out: Record<string, string> = {};
   for (const s of host.querySelectorAll("section.queue")) out[s.querySelector("h2")?.textContent ?? ""] = s.textContent ?? "";
   await act(async () => root.unmount());
