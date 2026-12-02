@@ -141,7 +141,9 @@ impl T {
         let mut values = json!({"status": status});
         if status == "Completed" {
             let sealed = self.k.store_file(&ctx, Some(("SignRequest", request)), "sealed.pdf", "application/pdf", &pdf("Sealed", 3)).await.unwrap();
-            values = json!({"status": status, "sealed_document": sealed["url"], "completed_at": Utc::now().to_rfc3339()});
+            // Sign completes a request only with its sealed PDF and that file's SHA-256 (its constraint sign_completed_is_sealed).
+            let sha = sealed.get("sha256").cloned().unwrap_or_else(|| json!("0".repeat(64)));
+            values = json!({"status": status, "sealed_document": sealed["url"], "sealed_sha256": sha, "completed_at": Utc::now().to_rfc3339()});
         }
         let mut tx = self.k.db.tenant_tx(self.tenant).await.unwrap();
         self.k.set_values_tx(&ctx, &mut tx, "SignRequest", request, obj(values)).await.unwrap();

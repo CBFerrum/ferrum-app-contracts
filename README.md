@@ -371,7 +371,7 @@ records are optional and appear when the matching app is installed.
 
 | With | How | Needs |
 |---|---|---|
-| **Sign** | Signature requests, order of signing, sealed PDF back on the contract, through Sign's operations `sign.sign_request.create`, `.update`, `.send` and `.read` (`^0.2`, declared in `uses`) | Sign installed (comes with Contracts); `FERRUM_PDF_URL` for the PDF service |
+| **Sign** | Signature requests, order of signing, sealed PDF back on the contract, through Sign's operations `sign.sign_request.create`, `.update`, `.send` and `.read` (`^0.3`, declared in `uses`) | Sign installed (comes with Contracts); `FERRUM_PDF_URL` for the PDF service |
 | **Parties** (`contracts_parties`) | Customer, Supplier and Contact links on a contract | Parties app |
 | **CRM** (`contracts_crm`) | Opportunity the contract closes | CRM app |
 | **Selling** (`contracts_selling`) | Sales order the contract governs; on a sales order, the contract or master it is made under | ERP selling |
@@ -451,6 +451,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 
 ### ✅ Recently shipped
 
+- [x] **0.12.1.** Sign's operations used at `^0.3`, as Sign has them now.
 - [x] **0.12.0.** Contracts signed before created signed with their copy, in bulk through the Signed copies page and the
   import; obligations imported from a sheet.
 - [x] **0.11.0.** Amendments applied once on their day, contracts under a master agreement, orders naming their contract.
