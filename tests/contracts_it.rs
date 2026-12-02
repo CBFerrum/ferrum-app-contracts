@@ -1554,7 +1554,11 @@ async fn scenario() {
     t.sign_ends(second, "Completed").await;
     says(second, evented, "sign.request_completed", "Contract", "Completed").await;
     let done = t.get("Contract", evented).await;
-    assert_eq!((done["status"].as_str(), done["signed_on"].as_str()), (Some("Signed"), Some(today.to_string().as_str())), "signed with no upkeep run");
+    assert_eq!(
+        (done["status"].as_str(), done["signed_on"].as_str()),
+        (Some("Signed"), Some(day.to_string().as_str())),
+        "signed with no upkeep run, on the workspace's day"
+    );
     assert!(done["signed_document"].as_str().is_some(), "its own copy of the sealed PDF");
     assert_eq!(copies(evented).await, 1);
     says(second, evented, "sign.request_completed", "Contract", "Completed").await;
