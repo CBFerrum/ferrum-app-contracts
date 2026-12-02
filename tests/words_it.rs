@@ -3,7 +3,7 @@
 //! for a file it no longer holds is ignored. Written against the Drive branch's derivative engine (design S7 2.4, 2.12); not built yet.
 
 use ferrum_kernel::tenant::NewTenant;
-use ferrum_kernel::{Ctx, Db, DbConfig, Doc, Error, HookRegistry, Kernel, KernelSettings};
+use ferrum_kernel::{Db, DbConfig, Doc, Error, HookRegistry, Kernel, KernelSettings};
 use ferrum_meta::Catalog;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -186,7 +186,4 @@ async fn scenario() {
     assert_eq!(held["body_text"], "The supplier delivers within thirty days of the order", "found by what its PDF says");
     let found = k.list(&admin, "Contract", &ferrum_kernel::query::ListQuery { search: Some("thirty days".into()), ..Default::default() }).await.unwrap();
     assert_eq!(found.rows.len(), 1, "a search for the words finds the contract");
-
-    // The system's own context is not needed anywhere above: the contract saved and moved without Drive's help in every step.
-    let _ = Ctx::system(tenant, k.registry.schema(tenant).await.unwrap());
 }
