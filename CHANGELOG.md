@@ -13,6 +13,10 @@ Sign Request field and Sign's records for Contract Managers moved out), `contrac
   requests. Its sink hears `sign.request_completed|declined|expired|voided` for a contract, locks the contract, reads
   the request through the gate and signs it or approves it again, once; an event of an earlier request, of another record
   or of a request that has not ended moves nothing. The upkeep still sweeps what an event missed.
+- **Reports read only what the caller may read.** A grouping of Contracts by State chosen over a field the caller cannot read
+  (Owner, Type, Category) is refused; with none chosen the first they can read is used; a report that filters by a hidden
+  field (Contracts Ending, Obligations Due, Days from Draft to Signed) is refused; a column of a hidden field (Value,
+  Counterparty, an obligation's owner) is left out with its values and its total, and the order never uses a hidden Value.
 
 ## 0.13.0
 
