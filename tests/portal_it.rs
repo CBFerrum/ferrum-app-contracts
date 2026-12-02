@@ -207,7 +207,7 @@ async fn scenario() {
     refused(w.k.update(&ann, "Contract", ann_out, obj(json!({"title": "Changed by the other side"})), None).await, "forbidden");
     refused(w.k.insert(&ann, "Contract", obj(json!({"title": "Mine", "counterparty_name": "Acme", "counterparty_email": "ann@acme.test"}))).await, "forbidden");
     refused(w.k.run_action(&ann, "Contract", ann_active, "terminate_contract", json!({"reason": "No", "terminated_on": "2026-12-01"})).await, "forbidden");
-    refused(w.k.run_action(&ann, "Contract", ann_out, "send_for_signature", Value::Null).await, "forbidden");
+    refused(w.k.run_action(&ann, "Contract", ann_active, "renew_contract", Value::Null).await, "forbidden");
     // Staff's own list is untouched by the role.
     assert_eq!(w.k.list(&w.admin, "Contract", &ListQuery::default()).await.unwrap().rows.len(), 7);
 
