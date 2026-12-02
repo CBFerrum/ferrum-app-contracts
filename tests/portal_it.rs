@@ -77,8 +77,10 @@ impl W {
             .insert(
                 &self.admin,
                 "Contract",
-                obj(json!({"title": title, "counterparty_name": counterparty, "counterparty_email": counterparty, "value": "4000", "confidential": confidential,
-                           "request_note": "Staff only", "department": "Finance", "signatories": people})),
+                obj(
+                    json!({"title": title, "counterparty_name": counterparty, "counterparty_email": counterparty, "value": "4000", "confidential": confidential,
+                           "request_note": "Staff only", "department": "Finance", "signatories": people}),
+                ),
             )
             .await
             .unwrap_or_else(|e| panic!("insert {title}: {e:?}"));
@@ -116,18 +118,17 @@ async fn scenario() {
     let db = Db::connect(DbConfig { url: url.clone(), max_connections: 8, ..Default::default() }).await.expect("connect");
     sqlx::raw_sql("drop schema if exists vault cascade; drop schema if exists public cascade; create schema public;").execute(&db.pool).await.expect("reset");
     ferrum_kernel::vault::open(&db, opener(&url), false).await.expect("the vault");
+    // Without Sign at all (S11-C1, contracts_install_without_sign): Contracts installs and runs on the platform alone; its
+    // connector with Sign (contracts_sign) waits for Sign and is left out here.
     let mut packages = ferrum_domain::packages().expect("platform packages");
-    packages.extend(ferrum_app_sign::packages().expect("Sign's packages"));
     let have: Vec<String> = packages.iter().map(|p| p.name().to_string()).collect();
     packages.extend(
         ferrum_app_contracts::packages().expect("app packages").into_iter().filter(|p| p.manifest.depends.iter().all(|d| have.contains(d) || d == "contracts")),
     );
+    assert!(packages.iter().any(|p| p.name() == "contracts") && !packages.iter().any(|p| p.name() == "contracts_sign" || p.name() == "sign"));
     let catalog = Catalog::from_packages(packages).expect("catalog");
     let mut hooks = HookRegistry::default();
     ferrum_domain::register(&mut hooks);
-    let sign_packages: Vec<String> = ferrum_app_sign::packages().unwrap().iter().map(|p| p.name().to_string()).collect();
-    hooks.app("sign", &sign_packages, ferrum_app_sign::register);
-    hooks.own("sign", &sign_packages);
     let names: Vec<String> = ferrum_app_contracts::packages().unwrap().iter().map(|p| p.name().to_string()).collect();
     hooks.app("contracts", &names, ferrum_app_contracts::register);
     hooks.own("contracts", &names);
@@ -174,13 +175,26 @@ async fn scenario() {
     // A search or a filter cannot reach past the rule.
     let by_title = w.k.list(&bea, "Contract", &ListQuery { search: Some("Acme".into()), ..Default::default() }).await.unwrap();
     assert!(by_title.rows.is_empty(), "a search does not find another's contract");
-    let by_filter = w.k.list(&bea, "Contract", &ListQuery { filters: vec![Filter::eq("counterparty_email", "ann@acme.test")], ..Default::default() }).await.unwrap();
+    let by_filter =
+        w.k.list(&bea, "Contract", &ListQuery { filters: vec![Filter::eq("counterparty_email", "ann@acme.test")], ..Default::default() }).await.unwrap();
     assert!(by_filter.rows.is_empty(), "a filter on another's address finds nothing");
     // Their own record: what the contract says, not what staff keep.
     let seen = w.k.get(&ann, "Contract", ann_out, false).await.unwrap();
     assert_eq!((seen["title"].as_str(), seen["status"].as_str()), (Some("Acme supply, out for signature"), Some("Out for Signature")));
     assert_eq!(seen["signatories"].as_array().map(Vec::len), Some(2), "who signs is shown");
-    for hidden in ["request_note", "owner", "department", "readers", "deviation_score", "decision_note", "versions", "clauses", "submitted_by", "sign_request", "confidential"] {
+    for hidden in [
+        "request_note",
+        "owner",
+        "department",
+        "readers",
+        "deviation_score",
+        "decision_note",
+        "versions",
+        "clauses",
+        "submitted_by",
+        "sign_request",
+        "confidential",
+    ] {
         assert!(seen.get(hidden).is_none_or(Value::is_null) || seen[hidden] == json!([]), "{hidden} is staff's: {seen:?}");
     }
     let listed = w.k.list(&ann, "Contract", &ListQuery::default()).await.unwrap();
@@ -229,7 +243,10 @@ async fn scenario() {
     // Confidential is not a way to reach it from the staff side either: a staff reader of Contract Manager does not see these
     // through this role, which grants nothing to staff.
     let cm = {
-        let id = w.k.create_user(&w.admin, "cm@northwind.test", "cm@northwind.test", Some("Correct-Horse-9"), &["Contract Manager".to_string()], false).await.unwrap();
+        let id =
+            w.k.create_user(&w.admin, "cm@northwind.test", "cm@northwind.test", Some("Correct-Horse-9"), &["Contract Manager".to_string()], false)
+                .await
+                .unwrap();
         let s = w.k.login("legal", "cm@northwind.test", "Correct-Horse-9").await.unwrap();
         w.k.load_ctx(tenant, id, Some(s.token_version), "it".into()).await.unwrap()
     };

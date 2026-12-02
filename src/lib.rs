@@ -33,6 +33,10 @@ include!(concat!(env!("OUT_DIR"), "/ui.rs"));
 /// This app's manifest (`app.yaml`).
 pub const MANIFEST: &str = include_str!("../app.yaml");
 
+/// The manifest of the connector app with Sign (`connectors/sign/app.yaml`): its package is `contracts_sign`, its code this
+/// crate's. It ships with Contracts.
+pub const CONNECTOR_MANIFEST: &str = include_str!("../connectors/sign/app.yaml");
+
 /// This app's metadata packages, embedded at build time.
 pub fn packages() -> std::result::Result<Vec<ferrum_meta::Package>, ferrum_meta::MetaError> {
     ferrum_meta::catalog::load_embedded(EMBEDDED)
@@ -44,6 +48,10 @@ pub fn register(hooks: &mut HookRegistry) {
     let contract: Arc<dyn DocHook> = Arc::new(contract::ContractHook);
     keys::remember(&contract, hooks.vault());
     hooks.register("Contract", contract).register("Clause", Arc::new(contract::ClauseHook)).register("Obligation", Arc::new(term::ObligationHook));
+    // What Sign says of a request made for a contract, heard only where the package with Sign is installed.
+    hooks.scoped(&[sign::PACKAGE.to_string()], |h| {
+        h.add_event_sink(Arc::new(sign::SignEvents));
+    });
 }
 
 /// This app's reports.
@@ -98,10 +106,18 @@ mod tests {
         all.extend([stub("crm", "Opportunity"), stub("selling", "SalesOrder"), stub("buying", "PurchaseOrder"), stub("hr", "Employee")]);
         all.extend(packages().expect("app packages"));
         let catalog = ferrum_meta::Catalog::from_packages(all).unwrap_or_else(|e| panic!("{e}"));
-        let names: Vec<String> =
-            ["contracts", "contracts_parties", "contracts_projects", "contracts_crm", "contracts_selling", "contracts_buying", "contracts_hr"]
-                .map(String::from)
-                .to_vec();
+        let names: Vec<String> = [
+            "contracts",
+            "contracts_sign",
+            "contracts_parties",
+            "contracts_projects",
+            "contracts_crm",
+            "contracts_selling",
+            "contracts_buying",
+            "contracts_hr",
+        ]
+        .map(String::from)
+        .to_vec();
         let schema = ferrum_meta::effective::build(&catalog, &catalog.closure(&names).unwrap(), &[], 1).unwrap_or_else(|e| panic!("{e}"));
         assert!(schema.warnings.is_empty(), "{:?}", schema.warnings);
         let contract = schema.entity("Contract").expect("Contract");
@@ -114,6 +130,15 @@ mod tests {
         assert!(contract.document_approvals.contains_key(&on), "the default approval policy comes with the package");
         let alone = ferrum_meta::effective::build(&catalog, &catalog.closure(&["contracts".to_string()]).unwrap(), &[], 1).unwrap();
         assert!(alone.warnings.is_empty() && alone.entity("Contract").unwrap().field("pty_customer").is_none(), "without the others, the typed name only");
+        // Without Sign's packages in the catalog at all, Contracts is whole but cannot send for signature (S11-C1).
+        let mut without = ferrum_domain::packages().expect("platform packages");
+        without.extend(packages().expect("app packages").into_iter().filter(|p| p.manifest.depends.iter().all(|d| d == "core" || d == "contracts")));
+        let without = ferrum_meta::Catalog::from_packages(without).unwrap_or_else(|e| panic!("{e}"));
+        let bare = ferrum_meta::effective::build(&without, &without.closure(&["contracts".to_string()]).unwrap(), &[], 1).unwrap();
+        let bare = bare.entity("Contract").expect("Contract");
+        assert!(bare.field("sign_request").is_none() && !bare.def.actions.iter().any(|a| a.name == "send_for_signature"), "no Sign, no button");
+        let with = contract.def.actions.iter().any(|a| a.name == "send_for_signature") && contract.field("sign_request").is_some();
+        assert!(with, "with its Sign connector, the button and the request it names");
     }
 
     #[test]
@@ -123,5 +148,8 @@ mod tests {
         let files = UI.iter().map(|(p, b)| (p.to_string(), b.to_vec())).collect();
         let ui = ferrum_apps::ui::prepare("contracts", files).expect("ui/dist is an interface release");
         assert!(UI.iter().any(|(p, _)| *p == "index.html") && !UI.iter().any(|(p, _)| p.starts_with('.')), "{}", ui.digest);
+        let c = ferrum_apps::AppManifest::parse(CONNECTOR_MANIFEST).expect("connectors/sign/app.yaml");
+        assert_eq!(c.requires.keys().map(String::as_str).collect::<Vec<_>>(), ["contracts", "sign"], "the connector is for the two together");
+        assert!(m.requires.is_empty(), "Contracts itself needs no other app");
     }
 }

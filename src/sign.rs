@@ -7,9 +7,11 @@
 //! saying so.
 
 use crate::obj;
+use async_trait::async_trait;
 use ferrum_domain::util::{id, rows, s};
 use ferrum_kernel::capability::Invocation;
-use ferrum_kernel::{Ctx, Doc, Error, Kernel, Result, Tx};
+use ferrum_kernel::outbox::Event;
+use ferrum_kernel::{Ctx, Doc, Error, EventSink, Kernel, Result, Tx};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -125,9 +127,65 @@ pub(crate) async fn send(k: &Kernel, person: &Ctx, ctx: &Ctx, tx: &mut Tx, contr
     Ok(request)
 }
 
-/// Contracts out for signature, moved on as their Sign requests have. Each is locked first: a second upkeep at once
-/// waits, then finds it moved on and leaves it, so the sealed PDF is copied once.
+/// The package that gives a contract its button and its link to a Sign request; the sink and the upkeep step exist only where
+/// it is installed (Sign is installed with it).
+pub(crate) const PACKAGE: &str = "contracts_sign";
+
+/// What reading Sign's request for a contract came to.
+enum Settled {
+    /// Followed: the contract moved on, or its request has not ended.
+    Done,
+    /// Sign's request cannot be read here (not granted, or Sign at a version this was not built for): follow nothing more.
+    Unreadable,
+}
+
+/// One contract out for signature, moved on as its Sign request has: `contract`, whose row `tx` holds locked and still
+/// Out for Signature on `request`. A request that has not ended leaves it as it is. The one place the contract is signed or
+/// sent back, whether Sign's event or the upkeep brought us here.
+async fn settle(k: &Kernel, ctx: &Ctx, tx: &mut Tx, contract: Uuid, request: Uuid) -> Result<Settled> {
+    let found = match call(k, ctx, tx, READ, json!({"id": request.to_string()}), None).await {
+        Ok(found) => found,
+        Err(Error::NotFound(_)) => return Ok(Settled::Done),
+        Err(e @ (Error::Forbidden(_) | Error::Refused { .. } | Error::Unavailable(_))) => {
+            tracing::warn!(tenant = %ctx.tenant, error = %e, "Contracts could not read Sign's requests: signatures are not followed now");
+            return Ok(Settled::Unreadable);
+        }
+        Err(e) => return Err(e),
+    };
+    let values: Value = match s(&found, "status") {
+        Some("Completed") => {
+            // Signed on the workspace's day of the moment Sign completed, not the UTC day.
+            let completed: Option<chrono::NaiveDate> = match s(&found, "completed_at") {
+                Some(at) => {
+                    sqlx::query_scalar("select ($1::timestamptz at time zone $2)::date").bind(at).bind(&ctx.schema.timezone).fetch_one(&mut **tx).await?
+                }
+                None => None,
+            };
+            // The sealed PDF is Sign's, kept with its audit and read only by who may read that. The
+            // contract keeps a copy of its own, which whoever reads the contract may open.
+            let sealed = s(&found, "sealed_document").map(str::to_string);
+            let signed = match sealed.as_deref().and_then(|u| u.rsplit('/').next()).and_then(|f| f.parse::<Uuid>().ok()) {
+                Some(file) => k.copy_file(ctx, file, Some(("Contract", contract))).await?.get("url").and_then(Value::as_str).map(str::to_string),
+                None => sealed,
+            };
+            json!({"status": "Signed", "signed_document": signed, "signed_on": completed.map(|c| c.to_string())})
+        }
+        Some(st @ ("Declined" | "Expired" | "Voided")) => {
+            json!({"status": "Approved", "decision_note": format!("The signature request was {}: send it again", st.to_lowercase())})
+        }
+        _ => return Ok(Settled::Done),
+    };
+    k.set_values_tx(ctx, tx, "Contract", contract, obj(values)).await?;
+    Ok(Settled::Done)
+}
+
+/// Contracts out for signature that the events did not move on (an event is wake-up enough, but a workspace that had
+/// requests out before the sink was heard, or a Sign that could not be read then, is caught here). Each is locked first:
+/// a second upkeep at once waits, then finds it moved on and leaves it, so the sealed PDF is copied once.
 pub(crate) async fn follow(k: &Kernel, ctx: &Ctx, tx: &mut Tx) -> Result<()> {
+    if !ctx.schema.packages.iter().any(|p| p == PACKAGE) {
+        return Ok(());
+    }
     let out: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "select id, sign_request from e_contract where tenant_id = $1 and status = 'Out for Signature' and sign_request is not null order by id for update",
     )
@@ -135,40 +193,42 @@ pub(crate) async fn follow(k: &Kernel, ctx: &Ctx, tx: &mut Tx) -> Result<()> {
     .fetch_all(&mut **tx)
     .await?;
     for (contract, request) in out {
-        let found = match call(k, ctx, tx, READ, json!({"id": request.to_string()}), None).await {
-            Ok(found) => found,
-            Err(Error::NotFound(_)) => continue,
-            // Not granted here, or Sign at a version this was not built for: nothing more to follow in this run.
-            Err(e @ (Error::Forbidden(_) | Error::Refused { .. } | Error::Unavailable(_))) => {
-                tracing::warn!(tenant = %ctx.tenant, error = %e, "Contracts could not read Sign's requests: signatures are not followed in this upkeep");
-                return Ok(());
-            }
-            Err(e) => return Err(e),
-        };
-        let values: Value = match s(&found, "status") {
-            Some("Completed") => {
-                // Signed on the workspace's day of the moment Sign completed, not the UTC day.
-                let completed: Option<chrono::NaiveDate> = match s(&found, "completed_at") {
-                    Some(at) => {
-                        sqlx::query_scalar("select ($1::timestamptz at time zone $2)::date").bind(at).bind(&ctx.schema.timezone).fetch_one(&mut **tx).await?
-                    }
-                    None => None,
-                };
-                // The sealed PDF is Sign's, kept with its audit and read only by who may read that. The
-                // contract keeps a copy of its own, which whoever reads the contract may open.
-                let sealed = s(&found, "sealed_document").map(str::to_string);
-                let signed = match sealed.as_deref().and_then(|u| u.rsplit('/').next()).and_then(|f| f.parse::<Uuid>().ok()) {
-                    Some(file) => k.copy_file(ctx, file, Some(("Contract", contract))).await?.get("url").and_then(Value::as_str).map(str::to_string),
-                    None => sealed,
-                };
-                json!({"status": "Signed", "signed_document": signed, "signed_on": completed.map(|c| c.to_string())})
-            }
-            Some(st @ ("Declined" | "Expired" | "Voided")) => {
-                json!({"status": "Approved", "decision_note": format!("The signature request was {}: send it again", st.to_lowercase())})
-            }
-            _ => continue,
-        };
-        k.set_values_tx(ctx, tx, "Contract", contract, obj(values)).await?;
+        if let Settled::Unreadable = settle(k, ctx, tx, contract, request).await? {
+            return Ok(());
+        }
     }
     Ok(())
+}
+
+/// Hears Sign's events about a request that was made for a contract (`sign.request_completed|declined|expired|voided`, which
+/// carry the `reference_entity` and `reference_id` the request was made with). The event only says which contract to look
+/// at: what Sign holds for the request is read through the gate, as the upkeep reads it. Only the request the contract
+/// waits on is heard, once: a repeat of the event, or one of an earlier request, finds it moved on.
+pub struct SignEvents;
+
+#[async_trait]
+impl EventSink for SignEvents {
+    async fn on_event(&self, k: &Kernel, ev: &Event) -> Result<()> {
+        if !matches!(ev.topic.as_str(), "sign.request_completed" | "sign.request_declined" | "sign.request_expired" | "sign.request_voided")
+            || ev.payload["reference_entity"] != "Contract"
+        {
+            return Ok(());
+        }
+        let (Some(request), Some(contract)) = (ev.record_id, ev.payload["reference_id"].as_str().and_then(|v| v.parse::<Uuid>().ok())) else {
+            return Ok(());
+        };
+        let ctx = Ctx::system(ev.tenant_id, k.registry.schema(ev.tenant_id).await?);
+        let mut tx = k.db.tenant_tx(ev.tenant_id).await?;
+        let held: Option<(String, Option<Uuid>)> = sqlx::query_as("select status, sign_request from e_contract where tenant_id = $1 and id = $2 for update")
+            .bind(ev.tenant_id)
+            .bind(contract)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if !matches!(held, Some((ref status, Some(r))) if status == "Out for Signature" && r == request) {
+            return Ok(());
+        }
+        settle(k, &ctx, &mut tx, contract, request).await?;
+        tx.commit().await?;
+        Ok(())
+    }
 }

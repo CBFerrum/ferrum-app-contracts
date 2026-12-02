@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0
+
+Needs the same platform as 0.13.0. Packages: `contracts` 0.12.0 (no longer depends on Sign: Send for Signature, the
+Sign Request field and Sign's records for Contract Managers moved out), `contracts_sign` 0.1.0 (new). New connector app
+`contracts-sign` (`connectors/sign/app.yaml`, `CONNECTOR_MANIFEST`), which the platform's server lists beside Contracts.
+
+- **Contracts installs without Sign.** Its app no longer requires Sign; without it nothing is sent for signature and a
+  copy signed elsewhere is recorded as before.
+- **Through the gate, heard by event.** `contracts_sign` carries what depended on Sign: the action Send for Signature,
+  the Sign Request field (the same column, taken over), the four `uses` of Sign at `^0.3` and the read of Sign's
+  requests. Its sink hears `sign.request_completed|declined|expired|voided` for a contract, locks the contract, reads
+  the request through the gate and signs it or approves it again, once; an event of an earlier request, of another record
+  or of a request that has not ended moves nothing. The upkeep still sweeps what an event missed.
+
 ## 0.13.0
 
 Needs the same platform as 0.12.1, with customer accounts (S4-P4). The `contracts` package is 0.11.0 (a portal role).

@@ -1,0 +1,16 @@
+# Contracts' connector with Sign: a contract sent for signature, signed once its signatories have signed. Offered where both
+# apps are installed; ships with Contracts.
+id: contracts-sign
+name: Contracts and Sign
+version: 0.1.0
+publisher: cbferrum
+summary: Send an approved contract for e-signature through Sign; it comes back Signed with its sealed PDF
+categories: [productivity, sales]
+license: AGPL-3.0-only
+homepage: https://github.com/CBFerrum/ferrum-app-contracts
+support: https://github.com/CBFerrum/ferrum-app-contracts/issues
+runtime: native
+platform: ">=0.4.0, <0.5"
+requires: {contracts: ">=0.14", sign: ">=0.5"}
+packages: [contracts_sign]
+uninstall: ask

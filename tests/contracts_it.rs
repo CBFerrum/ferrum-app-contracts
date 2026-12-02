@@ -211,7 +211,7 @@ async fn scenario() {
             admin_email: "admin@northwind.test".into(),
             admin_password: "Correct-Horse-9".into(),
             admin_name: None,
-            packages: vec!["contracts".into(), "contracts_parties".into()],
+            packages: vec!["contracts".into(), "contracts_parties".into(), "contracts_sign".into()],
             settings: Some(json!({"timezone": "UTC"})),
         })
         .await
@@ -1491,4 +1491,72 @@ async fn scenario() {
     ];
     let (made, failed) = t.k.import_rows(&cm, "Obligation", &sheet).await.expect("obligations imported");
     assert_eq!((made.len(), failed.len()), (2, 0), "{failed:?}");
+
+    // ───────────── completion arrives by event (S11-C1) ─────────────
+    // What Sign enqueues when a request ends (its `envelope::ended`), and the dispatcher handing it to Contracts' sink.
+    let says = |request: Uuid, contract: Uuid, topic: &'static str, entity: &'static str, status: &'static str| {
+        let k = k.clone();
+        async move {
+            let mut tx = k.db.tenant_tx(tenant).await.unwrap();
+            let payload = json!({"request": request.to_string(), "status": status, "reference_entity": entity, "reference_id": contract.to_string()});
+            ferrum_kernel::outbox::enqueue(&mut tx, tenant, topic, Some("SignRequest"), Some(request), payload).await.unwrap();
+            tx.commit().await.unwrap();
+            while k.dispatch_outbox_once().await.unwrap() > 0 {}
+        }
+    };
+    let copies = |contract: Uuid| {
+        let k = k.clone();
+        async move {
+            let mut tx = k.db.tenant_tx(tenant).await.unwrap();
+            let n: i64 = sqlx::query_scalar(
+                "select count(*) from file_object where tenant_id = $1 and entity = 'Contract' and record_id = $2 and file_name = 'sealed.pdf'",
+            )
+            .bind(tenant)
+            .bind(contract)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            n
+        }
+    };
+    let ahead = (today + Duration::days(30)).to_string();
+    let evented = uid(&t
+        .insert(
+            &cm,
+            "Contract",
+            json!({"title": "Told by event", "counterparty_name": "Globex", "counterparty_email": "legal@globex.test", "document": path,
+                   "starts_on": ahead, "ends_on": (today + Duration::days(400)).to_string()}),
+        )
+        .await["id"]);
+    t.act(&cm, evented, "submit_contract", Value::Null).await.unwrap();
+    t.act(&cm, evented, "send_for_signature", Value::Null).await.unwrap();
+    let first = uid(&t.get("Contract", evented).await["sign_request"]);
+    // Sign says the request was declined: the contract is approved again, with no upkeep run.
+    t.sign_ends(first, "Declined").await;
+    says(first, evented, "sign.request_declined", "Contract", "Declined").await;
+    let back = t.get("Contract", evented).await;
+    assert_eq!((back["status"].as_str(), back["decision_note"].as_str()), (Some("Approved"), Some("The signature request was declined: send it again")));
+    t.act(&cm, evented, "send_for_signature", Value::Null).await.expect("sent again");
+    let second = uid(&t.get("Contract", evented).await["sign_request"]);
+    assert_ne!(first, second);
+    // The first request's event arrives again, late: the contract waits on the second and is left as it is.
+    says(first, evented, "sign.request_declined", "Contract", "Declined").await;
+    assert_eq!(t.status(evented).await, "Out for Signature", "an earlier request's event moves nothing");
+    // An event about another kind of record, or one the request does not support, is not Contracts'.
+    says(second, evented, "sign.request_completed", "Form", "Completed").await;
+    says(second, evented, "sign.request_failed", "Contract", "Failed").await;
+    assert_eq!(t.status(evented).await, "Out for Signature");
+    // Sign has not ended it: an event that came early finds it still out.
+    says(second, evented, "sign.request_completed", "Contract", "Completed").await;
+    assert_eq!(t.status(evented).await, "Out for Signature", "what Sign holds is read, not what the event claims");
+    // The request completes: signed with a copy of its own, once, however often the event comes.
+    t.sign_ends(second, "Completed").await;
+    says(second, evented, "sign.request_completed", "Contract", "Completed").await;
+    let done = t.get("Contract", evented).await;
+    assert_eq!((done["status"].as_str(), done["signed_on"].as_str()), (Some("Signed"), Some(today.to_string().as_str())), "signed with no upkeep run");
+    assert!(done["signed_document"].as_str().is_some(), "its own copy of the sealed PDF");
+    assert_eq!(copies(evented).await, 1);
+    says(second, evented, "sign.request_completed", "Contract", "Completed").await;
+    assert_eq!((t.status(evented).await, copies(evented).await), ("Signed".to_string(), 1), "a repeat of the event changes nothing");
 }
