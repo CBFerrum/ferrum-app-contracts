@@ -1566,11 +1566,11 @@ async fn scenario() {
 
     // ───────────── reports read only what the caller may read (S9 K0-7) ─────────────
     let report = |who: &Ctx, name: &'static str, extra: &[(&str, String)]| {
-        let (k, who) = (k.clone(), who.clone());
+        let (k, who, reports) = (k.clone(), who.clone(), reports.clone());
         let mut p: HashMap<String, String> = extra.iter().map(|(a, b)| (a.to_string(), b.clone())).collect();
         p.insert("from_date".into(), (today - Duration::days(1)).to_string());
         p.insert("to_date".into(), (today + Duration::days(900)).to_string());
-        async move { ferrum_domain::reports::run(&k, &who, name, &p).await }
+        async move { reports[0].run(&k, &who, name, &p).await }
     };
     let names = |v: &Value| v["columns"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     // A role that reads contracts but not who owns them, what they are worth or who they are with, and obligations without their owner.

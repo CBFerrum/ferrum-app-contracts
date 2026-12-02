@@ -79,7 +79,7 @@ impl W {
                 "Contract",
                 obj(
                     json!({"title": title, "counterparty_name": counterparty, "counterparty_email": counterparty, "value": "4000", "confidential": confidential,
-                           "request_note": "Staff only", "department": "Finance", "signatories": people}),
+                           "request_note": "Staff only", "department": "Finance", "starts_on": "2026-01-01", "ends_on": "2027-12-31", "signatories": people}),
                 ),
             )
             .await
