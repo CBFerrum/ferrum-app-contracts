@@ -101,6 +101,11 @@ impl W {
     }
 }
 
+/// The test database a suite runs in: the variable, else the default name on the local server.
+fn url(var: &str, default: &str) -> String {
+    std::env::var(var).unwrap_or_else(|_| format!("postgres://ferrum:ferrum@localhost:5432/{default}"))
+}
+
 fn sorted(mut v: Vec<Uuid>) -> Vec<Uuid> {
     v.sort();
     v
@@ -113,8 +118,7 @@ fn the_counterparty_portal_role() {
 }
 
 async fn scenario() {
-    let url = std::env::var("FERRUM_CONTRACTS_PORTAL_TEST_DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://ferrum:ferrum@localhost:5432/ferrum_contracts_portal_test".into());
+    let url = url("FERRUM_CONTRACTS_PORTAL_TEST_DATABASE_URL", "ferrum_contracts_portal_test");
     let db = Db::connect(DbConfig { url: url.clone(), max_connections: 8, ..Default::default() }).await.expect("connect");
     sqlx::raw_sql("drop schema if exists vault cascade; drop schema if exists public cascade; create schema public;").execute(&db.pool).await.expect("reset");
     ferrum_kernel::vault::open(&db, opener(&url), false).await.expect("the vault");
