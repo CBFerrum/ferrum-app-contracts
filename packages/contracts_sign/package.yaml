@@ -1,5 +1,5 @@
 package: contracts_sign
-version: 0.1.0
+version: 0.1.1
 label: Contracts and Sign
 description: An approved contract goes for signature through Sign, to its signatories in their order, and comes back Signed with the sealed PDF; declined, expired or voided, it is approved again, saying so.
 depends: [contracts, sign]
