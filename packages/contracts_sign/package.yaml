@@ -30,5 +30,6 @@ overlays:
           condition: "doc.status == 'Approved' && doc.document != null"
           contract:
             effect: transactional_action
+            agent: {money: false, destructive: false, decides: true}
             completion: "A Sign request for the contract's PDF is made, its boxes placed on the last page and sent to its signatories in order; the contract is Out for Signature and names the request. When Sign reports it ended, the contract is Signed with the sealed PDF, or approved again saying why"
             returns: {type: object, properties: {status: {type: string, const: Out for Signature}}}
