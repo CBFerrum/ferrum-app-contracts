@@ -1,5 +1,5 @@
 package: contracts
-version: 0.10.1
+version: 0.11.0
 label: Contracts
 description: "Contracts from contract types and approved clauses, their body generated and kept by version, approval by policy, signature through Sign, activation, renewal, notice, obligations and reminders"
 depends: [core, sign]
@@ -43,6 +43,19 @@ roles:
       - {entity: Clause, read: true}
       - {entity: ContractType, read: true}
       - {entity: Obligation, read: true, write: true, create: true, export: true, import: true}
+  - name: Counterparty
+    description: "For the people on the other side of a contract, held by every customer: read the contracts that name their address as the counterparty or among the signatories, once they are out for signature (never a draft, one in review, or an approved one not yet sent). Read only. The playbook score, the approval notes, the earlier versions and clauses, the owner, the readers and the renewal notices are staff's and not shown. Needs Studio for its page in the portal."
+    portal: true
+    portal_default: true
+    permissions:
+      - {entity: Contract, read: true, via: counterparty_email, where: {status: [Out for Signature, Signed, Active, Expired, Terminated]},
+         hide: [kind, owner, department, confidential, readers, clauses, versions, approved_digest, deviation_score, decision_note, submitted_by, sign_request, previous, renewed_by,
+                renewals, renewal_notice_on, notice_due, notice_reminded_for, end_reminded_for, termination_reason, requested_by, request_note, withdrawn_on, withdrawal_reason,
+                amends, amendment_no, applied_on, amendments, master, recorded_copy, recorded_signed_by, recorded_signed_on]}
+      - {entity: Contract, read: true, via: signatories.email, where: {status: [Out for Signature, Signed, Active, Expired, Terminated]},
+         hide: [kind, owner, department, confidential, readers, clauses, versions, approved_digest, deviation_score, decision_note, submitted_by, sign_request, previous, renewed_by,
+                renewals, renewal_notice_on, notice_due, notice_reminded_for, end_reminded_for, termination_reason, requested_by, request_note, withdrawn_on, withdrawal_reason,
+                amends, amendment_no, applied_on, amendments, master, recorded_copy, recorded_signed_by, recorded_signed_on]}
 
 # Approval by policy (docs/api.md, "Approvals"): Submit It runs the hidden action Approve It as whoever submitted,
 # which asks Legal first when the contract departs from its type's playbook (deviation_score above zero), then a

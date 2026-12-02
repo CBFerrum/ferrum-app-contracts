@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0
+
+Needs the same platform as 0.12.1, with customer accounts (S4-P4). The `contracts` package is 0.11.0 (a portal role).
+
+- **Counterparty** (portal role, held by every customer): reads the contracts that name their address as the
+  counterparty or among the signatories once they are out for signature, signed, active, expired or terminated. Read
+  only. A draft, one in review, an approved one not yet sent and a withdrawn request are never shown, nor another
+  party's contract, a confidential one that does not name them, or what staff keep (playbook score, approval notes,
+  versions, clauses, owner, readers, renewal notices). Its page is Studio's generic portal page, so Studio shows it.
+
 ## 0.12.1
 
 Needs the same platform as 0.12.0. The `contracts` package is 0.10.1; it needs Sign 0.5 or later (package `sign` 0.3).
