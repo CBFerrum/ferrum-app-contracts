@@ -211,7 +211,7 @@ async fn scenario() {
             admin_email: "admin@northwind.test".into(),
             admin_password: "Correct-Horse-9".into(),
             admin_name: None,
-            packages: vec!["contracts".into(), "contracts_parties".into()],
+            packages: vec!["contracts".into(), "contracts_parties".into(), "contracts_sign".into()],
             settings: Some(json!({"timezone": "UTC"})),
         })
         .await
@@ -1491,4 +1491,128 @@ async fn scenario() {
     ];
     let (made, failed) = t.k.import_rows(&cm, "Obligation", &sheet).await.expect("obligations imported");
     assert_eq!((made.len(), failed.len()), (2, 0), "{failed:?}");
+
+    // ───────────── completion arrives by event (S11-C1) ─────────────
+    // What Sign enqueues when a request ends (its `envelope::ended`), and the dispatcher handing it to Contracts' sink.
+    let says = |request: Uuid, contract: Uuid, topic: &'static str, entity: &'static str, status: &'static str| {
+        let k = k.clone();
+        async move {
+            let mut tx = k.db.tenant_tx(tenant).await.unwrap();
+            let payload = json!({"request": request.to_string(), "status": status, "reference_entity": entity, "reference_id": contract.to_string()});
+            ferrum_kernel::outbox::enqueue(&mut tx, tenant, topic, Some("SignRequest"), Some(request), payload).await.unwrap();
+            tx.commit().await.unwrap();
+            while k.dispatch_outbox_once().await.unwrap() > 0 {}
+        }
+    };
+    let copies = |contract: Uuid| {
+        let k = k.clone();
+        async move {
+            let mut tx = k.db.tenant_tx(tenant).await.unwrap();
+            let n: i64 = sqlx::query_scalar(
+                "select count(*) from file_object where tenant_id = $1 and entity = 'Contract' and record_id = $2 and file_name = 'sealed.pdf'",
+            )
+            .bind(tenant)
+            .bind(contract)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            n
+        }
+    };
+    let ahead = (today + Duration::days(30)).to_string();
+    let evented = uid(&t
+        .insert(
+            &cm,
+            "Contract",
+            json!({"title": "Told by event", "counterparty_name": "Globex", "counterparty_email": "legal@globex.test", "document": path,
+                   "starts_on": ahead, "ends_on": (today + Duration::days(400)).to_string()}),
+        )
+        .await["id"]);
+    t.act(&cm, evented, "submit_contract", Value::Null).await.unwrap();
+    t.act(&cm, evented, "send_for_signature", Value::Null).await.unwrap();
+    let first = uid(&t.get("Contract", evented).await["sign_request"]);
+    // Sign says the request was declined: the contract is approved again, with no upkeep run.
+    t.sign_ends(first, "Declined").await;
+    says(first, evented, "sign.request_declined", "Contract", "Declined").await;
+    let back = t.get("Contract", evented).await;
+    assert_eq!((back["status"].as_str(), back["decision_note"].as_str()), (Some("Approved"), Some("The signature request was declined: send it again")));
+    t.act(&cm, evented, "send_for_signature", Value::Null).await.expect("sent again");
+    let second = uid(&t.get("Contract", evented).await["sign_request"]);
+    assert_ne!(first, second);
+    // The first request's event arrives again, late: the contract waits on the second and is left as it is.
+    says(first, evented, "sign.request_declined", "Contract", "Declined").await;
+    assert_eq!(t.status(evented).await, "Out for Signature", "an earlier request's event moves nothing");
+    // An event about another kind of record, or one the request does not support, is not Contracts'.
+    says(second, evented, "sign.request_completed", "Form", "Completed").await;
+    says(second, evented, "sign.request_failed", "Contract", "Failed").await;
+    assert_eq!(t.status(evented).await, "Out for Signature");
+    // Sign has not ended it: an event that came early finds it still out.
+    says(second, evented, "sign.request_completed", "Contract", "Completed").await;
+    assert_eq!(t.status(evented).await, "Out for Signature", "what Sign holds is read, not what the event claims");
+    // The request completes: signed with a copy of its own, once, however often the event comes.
+    t.sign_ends(second, "Completed").await;
+    says(second, evented, "sign.request_completed", "Contract", "Completed").await;
+    let done = t.get("Contract", evented).await;
+    assert_eq!(
+        (done["status"].as_str(), done["signed_on"].as_str()),
+        (Some("Signed"), Some(day.to_string().as_str())),
+        "signed with no upkeep run, on the workspace's day"
+    );
+    assert!(done["signed_document"].as_str().is_some(), "its own copy of the sealed PDF");
+    assert_eq!(copies(evented).await, 1);
+    says(second, evented, "sign.request_completed", "Contract", "Completed").await;
+    assert_eq!((t.status(evented).await, copies(evented).await), ("Signed".to_string(), 1), "a repeat of the event changes nothing");
+
+    // ───────────── reports read only what the caller may read (S9 K0-7) ─────────────
+    let report = |who: &Ctx, name: &'static str, extra: &[(&str, String)]| {
+        let (k, who, reports) = (k.clone(), who.clone(), reports.clone());
+        let mut p: HashMap<String, String> = extra.iter().map(|(a, b)| (a.to_string(), b.clone())).collect();
+        p.insert("from_date".into(), (today - Duration::days(1)).to_string());
+        p.insert("to_date".into(), (today + Duration::days(900)).to_string());
+        async move { reports[0].run(&k, &who, name, &p).await }
+    };
+    let names = |v: &Value| v["columns"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    // A role that reads contracts but not who owns them, what they are worth or who they are with, and obligations without their owner.
+    let hides = |entity: &str, hide: &[&str]| ferrum_meta::PermissionDef {
+        entity: entity.into(),
+        read: true,
+        hide: hide.iter().map(|h| h.to_string()).collect(),
+        ..Default::default()
+    };
+    t.k.set_role_permission(&t.admin, "Contract Viewer", &hides("Contract", &["owner", "value", "counterparty_name"])).await.unwrap();
+    t.k.set_role_permission(&t.admin, "Contract Viewer", &hides("Obligation", &["owner"])).await.unwrap();
+    let viewer = t.user("viewer@northwind.test", &["Contract Viewer"]).await;
+    // A grouping by a field they cannot read is refused; one they read, and the administrator's Owner, are not.
+    let refused_owner = report(&viewer, "contracts_by_state", &[("group_by", "Owner".into())]).await.unwrap_err();
+    assert_eq!(refused_owner.code(), "forbidden", "{refused_owner:?}");
+    assert!(report(&viewer, "contracts_by_state", &[("group_by", "Type".into())]).await.is_ok(), "a field they read");
+    assert!(report(&t.admin, "contracts_by_state", &[("group_by", "Owner".into())]).await.is_ok(), "the administrator reads Owner");
+    // A column of a field they cannot read is left out, with its values and its total, and the order does not use it.
+    let mine = report(&viewer, "contracts_by_state", &[]).await.unwrap();
+    let full = report(&t.admin, "contracts_by_state", &[]).await.unwrap();
+    assert!(!names(&mine).contains(&"value".to_string()), "{:?}", names(&mine));
+    assert!(mine["rows"].as_array().unwrap().iter().all(|r| r.get("value").is_none()) && mine["totals"].get("value").is_none(), "{mine}");
+    assert!(names(&full).contains(&"value".to_string()) && full["rows"][0].get("value").is_some() && full["totals"].get("value").is_some());
+    let ending_mine = report(&viewer, "contracts_ending", &[]).await.unwrap();
+    let ending_full = report(&t.admin, "contracts_ending", &[]).await.unwrap();
+    assert!(!ending_mine["rows"].as_array().unwrap().is_empty(), "there are contracts ending");
+    for hidden in ["counterparty", "value"] {
+        assert!(!names(&ending_mine).contains(&hidden.to_string()), "{hidden} is not for the viewer");
+        assert!(ending_mine["rows"].as_array().unwrap().iter().all(|r| r.get(hidden).is_none()), "{hidden} values are left out");
+        assert!(names(&ending_full).contains(&hidden.to_string()) && ending_full["rows"][0].get(hidden).is_some());
+    }
+    assert!(ending_mine["totals"].get("value").is_none() && ending_full["totals"].get("value").is_some());
+    let owed_mine = report(&viewer, "contract_obligations_due", &[]).await.unwrap();
+    let owed_full = report(&t.admin, "contract_obligations_due", &[]).await.unwrap();
+    assert!(!names(&owed_mine).contains(&"owner".to_string()) && owed_mine["rows"].as_array().unwrap().iter().all(|r| r.get("owner").is_none()));
+    assert!(names(&owed_full).contains(&"owner".to_string()) && owed_full["rows"][0].get("owner").is_some());
+    // A default grouping they cannot read falls back to one they can; a report that filters by a field they cannot read is refused.
+    t.k.set_role_permission(&t.admin, "Contract Blind", &hides("Contract", &["status"])).await.unwrap();
+    let blind = t.user("blind@northwind.test", &["Contract Blind"]).await;
+    let fallback = report(&blind, "contracts_by_state", &[]).await.unwrap();
+    assert_eq!(fallback["meta"]["group_by"], json!("Type"), "State is hidden: the next grouping they read");
+    assert_eq!(full["meta"]["group_by"], json!("State"));
+    assert_eq!(report(&blind, "contracts_ending", &[]).await.unwrap_err().code(), "forbidden", "it filters by Status");
+    assert_eq!(report(&blind, "contracts_by_state", &[("group_by", "State".into())]).await.unwrap_err().code(), "forbidden");
 }

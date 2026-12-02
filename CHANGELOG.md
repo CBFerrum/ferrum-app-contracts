@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.14.0
+
+Needs the same platform as 0.13.0. Packages: `contracts` 0.12.0 (no longer depends on Sign: Send for Signature, the
+Sign Request field and Sign's records for Contract Managers moved out), `contracts_sign` 0.1.0 (new). New connector app
+`contracts-sign` (`connectors/sign/app.yaml`, `CONNECTOR_MANIFEST`), which the platform's server lists beside Contracts.
+
+- **Contracts installs without Sign.** Its app no longer requires Sign; without it nothing is sent for signature and a
+  copy signed elsewhere is recorded as before.
+- **Through the gate, heard by event.** `contracts_sign` carries what depended on Sign: the action Send for Signature,
+  the Sign Request field (the same column, taken over), the four `uses` of Sign at `^0.3` and the read of Sign's
+  requests. Its sink hears `sign.request_completed|declined|expired|voided` for a contract, locks the contract, reads
+  the request through the gate and signs it or approves it again, once; an event of an earlier request, of another record
+  or of a request that has not ended moves nothing. The upkeep still sweeps what an event missed.
+- **Reports read only what the caller may read.** A grouping of Contracts by State chosen over a field the caller cannot read
+  (Owner, Type, Category) is refused; with none chosen the first they can read is used; a report that filters by a hidden
+  field (Contracts Ending, Obligations Due, Days from Draft to Signed) is refused; a column of a hidden field (Value,
+  Counterparty, an obligation's owner) is left out with its values and its total, and the order never uses a hidden Value.
+
+## 0.13.0
+
+Needs the same platform as 0.12.1, with customer accounts (S4-P4). The `contracts` package is 0.11.0 (a portal role).
+
+- **Counterparty** (portal role, held by every customer): reads the contracts that name their address as the
+  counterparty or among the signatories once they are out for signature, signed, active, expired or terminated. Read
+  only. A draft, one in review, an approved one not yet sent and a withdrawn request are never shown, nor another
+  party's contract, a confidential one that does not name them, or what staff keep (playbook score, approval notes,
+  versions, clauses, owner, readers, renewal notices). Its page is Studio's generic portal page, so Studio shows it.
+
 ## 0.12.1
 
 Needs the same platform as 0.12.0. The `contracts` package is 0.10.1; it needs Sign 0.5 or later (package `sign` 0.3).

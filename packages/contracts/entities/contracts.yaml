@@ -146,7 +146,6 @@
     - {name: deviation_score, type: int, default: 0, read_only: true, no_copy: true, in_list: true, in_filter: true, description: "The sum of its clauses' deviation points against its type; above zero, Legal approves it first"}
     - {name: decision_note, type: text, read_only: true, no_copy: true}
     - {name: submitted_by, type: email, read_only: true, no_copy: true, description: "Who last submitted it: the only one who asks for its approval"}
-    - {name: sign_request, type: link, to: SignRequest, read_only: true, no_copy: true}
     - {name: signed_document, type: attach, read_only: true, no_copy: true}
     - {name: signed_on, type: date, read_only: true, no_copy: true}
     - {name: signed_elsewhere, type: check, read_only: true, no_copy: true, in_filter: true,
@@ -226,14 +225,6 @@
         effect: transactional_action
         completion: "The contract is back in its draft with the reason given, bound to no approval: its terms, notice days and signatories may change, and it is approved again only through Submit It"
         returns: {type: object, properties: {status: {type: string, const: Draft}}}
-    - name: send_for_signature
-      label: Send for Signature
-      permission: write
-      condition: "doc.status == 'Approved' && doc.document != null"
-      contract:
-        effect: transactional_action
-        completion: "A Sign request for the contract's PDF is made, its boxes placed on the last page and sent to its signatories in order; the contract is Out for Signature and names the request"
-        returns: {type: object, properties: {status: {type: string, const: Out for Signature}}}
     - name: record_signed_copy
       label: Record Signed Copy
       permission: write

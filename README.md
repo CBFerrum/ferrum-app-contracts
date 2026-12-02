@@ -48,7 +48,7 @@ governs.
 | **Version** | 0.5.0 (platform `>=0.4.0, <0.5`) |
 | **Kind** | Own interface at `/contracts/`, plus Ferrum's generic records screens for every entity |
 | **What it adds** | 5 main entities and 5 child tables, 3 roles, 1 approval policy, 4 reports, 2 document templates (print formats), 3 message templates, 1 menu module, 2 seeded contract types |
-| **Depends on** | Ferrum core and **Sign** (installing Contracts installs Sign) |
+| **Depends on** | Ferrum core alone. Signing through **Sign** is its connector, `contracts-sign`, offered where Sign is installed too |
 | **Works with** | Sign, Parties (customers and suppliers), CRM, Selling, Buying, HR, Projects, Documents (templates) |
 | **Languages** | English, Arabic (right to left), Hindi; a workspace can change any interface word |
 | **Tests** | 5 Rust tests (one walks a whole year of contracts end to end) and UI tests |
@@ -197,8 +197,13 @@ governs.
   twelve.
 - **Signature boxes.** Each signatory's box is on the last page, the signature page the packaged templates end
   with. A contract with no type and no signatories keeps two boxes at fixed places.
-- **Follows Sign.** At the next upkeep, a completed request makes the contract Signed with the sealed PDF; a
-  request that is declined, expired or voided returns the contract to Approved and says why.
+- **Follows Sign.** When Sign says a request ended (its events), a completed request makes the contract Signed with
+  the sealed PDF; one that is declined, expired or voided returns it to Approved and says why. What Sign holds for
+  the request is read through the gate, not taken from the event, so an early or repeated event moves nothing; the
+  upkeep sweeps what an event missed.
+- **Without Sign.** Contracts installs and runs without it: nothing is sent for signature, and a copy signed elsewhere
+  is recorded. The button, the request a contract names and Sign's records for Contract Managers come with the
+  connector package `contracts_sign`.
 - **A page is refused up front.** A typed contract's body is a PDF only where the server has a PDF service
   (`FERRUM_PDF_URL`). Without one it is kept as a page, which cannot be sent to Sign: Send for Signature refuses and
   names `FERRUM_PDF_URL`, the contract stays Approved and no request is made. Record a signed copy instead.
@@ -358,6 +363,7 @@ records are optional and appear when the matching app is installed.
 | **Contract Manager** | Drafts contracts, keeps clauses, types, settings and obligations, imports and exports contracts, sends them for signature. Reads a confidential contract only as owner or reader. |
 | **Contract Approver** | Approves or sends back contracts as the policy asks, approves clauses and changes approved wording. Reads a confidential contract only as owner, reader or asked approver. |
 | **Legal** | Reads and keeps every contract, confidential ones too, and every obligation. Records signed copies. |
+| **Counterparty** | A portal role every customer holds. Reads, never changes, the contracts that name their address as the counterparty or among the signatories once the contract is out for signature (and after: signed, active, expired, terminated), with the document and the signed copy. Never a draft, one in review or one approved and not yet sent, another's contract, or what staff keep: the playbook score, approval notes, earlier versions, clauses, owner, readers and renewal notices. A confidential contract reads the same way: only to the parties it names. Its page in the portal is Studio's generic one, so Studio is needed to show it. |
 
 | Item | Names |
 |---|---|
@@ -371,7 +377,7 @@ records are optional and appear when the matching app is installed.
 
 | With | How | Needs |
 |---|---|---|
-| **Sign** | Signature requests, order of signing, sealed PDF back on the contract, through Sign's operations `sign.sign_request.create`, `.update`, `.send` and `.read` (`^0.3`, declared in `uses`) | Sign installed (comes with Contracts); `FERRUM_PDF_URL` for the PDF service |
+| **Sign** | Signature requests, order of signing, sealed PDF back on the contract, through Sign's operations `sign.sign_request.create`, `.update`, `.send` and `.read` (`^0.3`, declared in `uses`) | Sign installed (the connector `contracts-sign`, package `contracts_sign`, ships with Contracts); `FERRUM_PDF_URL` for the PDF service |
 | **Parties** (`contracts_parties`) | Customer, Supplier and Contact links on a contract | Parties app |
 | **CRM** (`contracts_crm`) | Opportunity the contract closes | CRM app |
 | **Selling** (`contracts_selling`) | Sales order the contract governs; on a sales order, the contract or master it is made under | ERP selling |
@@ -414,7 +420,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 | Confidential contracts by owner, reader and role | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Import existing contracts in bulk | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Reports and dashboards | 🟡⁶ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Counterparty portal | ❌ | ✅ | 🟡 | 🟡 | 🟡 | ✅ |
+| Counterparty portal | 🟡⁹ | ✅ | 🟡 | 🟡 | 🟡 | ✅ |
 | Same data set as CRM, orders, projects and accounts | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Workflow editable by an administrator without code | 🟡⁷ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Self-hosted | ✅ | ❌ | ❌ | ❌ | ✅⁸ | ❌ |
@@ -422,12 +428,12 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 
 ¹ Each submit freezes a version with its digest, who and why; edits between submits are not kept as versions.
 ² Redlining through Word or a companion editor rather than a browser editor, as far as public product pages say.
-³ Through Ferrum's Sign app, installed with Contracts, not inside Contracts itself.
+³ Through Ferrum's Sign app, offered by the Contracts connector where both are installed, not inside Contracts itself.
 ⁴ Through integrations with external e-signature products as well as, in some cases, their own.
 ⁶ Four reports. Studio queries and dashboards can be added; no contract dashboard ships.
 ⁷ The approval policy is editable in Customize; the lifecycle states are fixed in code.
 ⁸ Agiloft offers an on-premises option.
-
+⁹ Ferrum Contracts: the other side signs in as a customer and reads their contracts, read only; reviewing, redlining and signing there are not built (signing is by the link Sign mails).
 ### 🏆 Where Contracts stands out
 
 - 🔏 **Approvals bound to what was approved**, with separation of duties and reminders built in.
@@ -439,7 +445,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 
 ### 🚧 Where the leaders are still ahead
 
-- ✏️ **Redlining and negotiation** with the counterparty, and a counterparty portal.
+- ✏️ **Redlining and negotiation** with the counterparty, and a counterparty portal that does more than read.
 - 🤖 **AI** that reads a contract, fills its fields and checks it against a playbook.
 - 🔎 **Full-text search** inside uploaded PDFs.
 - 📈 **Dashboards** and analytics, and years of integrations with other vendors' systems.
@@ -451,6 +457,8 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 
 ### ✅ Recently shipped
 
+- [x] **0.14.0.** Contracts installs without Sign; signing is its connector `contracts-sign`, which hears Sign's events.
+- [x] **0.13.0.** A Counterparty portal role: the other side reads the contracts that name them.
 - [x] **0.12.1.** Sign's operations used at `^0.3`, as Sign has them now.
 - [x] **0.12.0.** Contracts signed before created signed with their copy, in bulk through the Signed copies page and the
   import; obligations imported from a sheet.
@@ -480,7 +488,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 ### 🔜 Next up
 
 - [ ] **Redlining.** Edit a body with tracked changes and let the counterparty respond, because most contracts are negotiated.
-- [ ] **Counterparty portal** to review and sign without an account.
+- [ ] **Counterparty portal** to review and sign without an account (the read-only part shipped in 0.13.0).
 
 ### 🔭 Later
 
@@ -509,10 +517,10 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 ## 🚀 Install
 
 Contracts is a native Ferrum app, compiled into the Ferrum server. A workspace gets it from the App Manager or the
-store. It needs platform `>=0.4.0, <0.5`, and installing it installs **Sign**. The connector packages install by
-themselves where the matching app is present.
+store. It needs platform `>=0.4.0, <0.5` and no other app. Install **Sign** too to send contracts for signature: the
+`contracts-sign` connector ships with Contracts.
 
-1. Install Contracts (and Sign with it).
+1. Install Contracts (and Sign, to send for signature).
 2. To send contracts for signature, an operator sets `FERRUM_PDF_URL` (the PDF service the platform renders
    documents with). Without it contracts can still be approved and kept, and a copy signed elsewhere recorded.
 3. Open Contract Settings: set who signs for the organisation (name and email), the approval threshold and the

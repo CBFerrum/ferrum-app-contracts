@@ -1,0 +1,34 @@
+package: contracts_sign
+version: 0.1.0
+label: Contracts and Sign
+description: An approved contract goes for signature through Sign, to its signatories in their order, and comes back Signed with the sealed PDF; declined, expired or voided, it is approved again, saying so.
+depends: [contracts, sign]
+
+# Sign's operations it calls through the platform's gate (src/sign.rs), at the versions it was built for.
+uses:
+  - {capability: sign.sign_request.create, version: "^0.3"}
+  - {capability: sign.sign_request.update, version: "^0.3"}
+  - {capability: sign.sign_request.send, version: "^0.3"}
+  - {capability: sign.sign_request.read, version: "^0.3"}
+
+roles:
+  - name: Contract Manager
+    description: Drafts contracts from the clause library, sends them for signature, and keeps their obligations. Reads a confidential contract only when they own it or are among its readers.
+    permissions:
+      - {entity: SignRequest, read: true}
+
+overlays:
+  - entity: Contract
+    ops:
+      # The column was Contract's own before this package took it over: it keeps its name, its data and its place.
+      - {op: add_field, column: true, after: submitted_by, field: {name: sign_request, type: link, to: SignRequest, label: Signature Request, read_only: true, no_copy: true}}
+      - op: add_action
+        action:
+          name: send_for_signature
+          label: Send for Signature
+          permission: write
+          condition: "doc.status == 'Approved' && doc.document != null"
+          contract:
+            effect: transactional_action
+            completion: "A Sign request for the contract's PDF is made, its boxes placed on the last page and sent to its signatories in order; the contract is Out for Signature and names the request. When Sign reports it ended, the contract is Signed with the sealed PDF, or approved again saying why"
+            returns: {type: object, properties: {status: {type: string, const: Out for Signature}}}
