@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.1
+
+Needs the same platform as 0.12.0. The `contracts` package is 0.10.1; it needs Sign 0.5 or later (package `sign` 0.3).
+
+- Contracts uses Sign's operations (`sign.sign_request.create`, `.update`, `.send`, `.read`) at `^0.3`, the version
+  Sign has had since its operations all carried contracts; at `^0.2` the platform refused every call.
+
 ## 0.12.0
 
 Needs the same platform as 0.11.0. The `contracts` package is 0.10.0: Contract gains Signed Copy (Uploaded), Signed By
