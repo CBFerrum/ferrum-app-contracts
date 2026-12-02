@@ -1,0 +1,10 @@
+package: contracts_drive
+version: 0.1.0
+label: Contracts and Drive
+description: The words of an uploaded PDF (an attached contract, a signed copy) come from Drive's derivative engine into the contract's search text, so a contract is found by what its PDF says.
+depends: [contracts, drive]
+
+# Drive's operations it calls through the platform's gate (src/words.rs), at the versions it was built for.
+uses:
+  - {capability: drive.drive_derivative_request.create, version: "^0.4"}
+  - {capability: drive.drive_derivative_request.result, version: "^0.4"}

@@ -19,6 +19,7 @@ mod keys;
 mod reports;
 mod sign;
 mod term;
+mod words;
 
 use chrono::NaiveDate;
 use ferrum_domain::reports::ReportSource;
@@ -37,6 +38,10 @@ pub const MANIFEST: &str = include_str!("../app.yaml");
 /// crate's. It ships with Contracts.
 pub const CONNECTOR_MANIFEST: &str = include_str!("../connectors/sign/app.yaml");
 
+/// The manifest of the connector app with Drive (`connectors/drive/app.yaml`): its package is `contracts_drive`, its code
+/// this crate's. It ships with Contracts.
+pub const CONNECTOR_DRIVE_MANIFEST: &str = include_str!("../connectors/drive/app.yaml");
+
 /// This app's metadata packages, embedded at build time.
 pub fn packages() -> std::result::Result<Vec<ferrum_meta::Package>, ferrum_meta::MetaError> {
     ferrum_meta::catalog::load_embedded(EMBEDDED)
@@ -51,6 +56,10 @@ pub fn register(hooks: &mut HookRegistry) {
     // What Sign says of a request made for a contract, heard only where the package with Sign is installed.
     hooks.scoped(&[sign::PACKAGE.to_string()], |h| {
         h.add_event_sink(Arc::new(sign::SignEvents));
+    });
+    // The words of an uploaded PDF, from Drive, only where the package with Drive is installed.
+    hooks.scoped(&[words::PACKAGE.to_string()], |h| {
+        h.add_event_sink(Arc::new(words::DriveWords));
     });
 }
 
@@ -103,7 +112,13 @@ mod tests {
         };
         let mut all = ferrum_domain::packages().expect("platform packages");
         all.extend(ferrum_app_sign::packages().expect("Sign's packages"));
-        all.extend([stub("crm", "Opportunity"), stub("selling", "SalesOrder"), stub("buying", "PurchaseOrder"), stub("hr", "Employee")]);
+        all.extend([
+            stub("crm", "Opportunity"),
+            stub("selling", "SalesOrder"),
+            stub("buying", "PurchaseOrder"),
+            stub("hr", "Employee"),
+            stub("drive", "DriveFile"),
+        ]);
         all.extend(packages().expect("app packages"));
         let catalog = ferrum_meta::Catalog::from_packages(all).unwrap_or_else(|e| panic!("{e}"));
         let names: Vec<String> = [
@@ -151,5 +166,7 @@ mod tests {
         let c = ferrum_apps::AppManifest::parse(CONNECTOR_MANIFEST).expect("connectors/sign/app.yaml");
         assert_eq!(c.requires.keys().map(String::as_str).collect::<Vec<_>>(), ["contracts", "sign"], "the connector is for the two together");
         assert!(m.requires.is_empty(), "Contracts itself needs no other app");
+        let d = ferrum_apps::AppManifest::parse(CONNECTOR_DRIVE_MANIFEST).expect("connectors/drive/app.yaml");
+        assert_eq!(d.requires.keys().map(String::as_str).collect::<Vec<_>>(), ["contracts", "drive"], "the connector is for the two together");
     }
 }

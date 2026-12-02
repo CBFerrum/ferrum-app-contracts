@@ -165,7 +165,15 @@ async fn settle(k: &Kernel, ctx: &Ctx, tx: &mut Tx, contract: Uuid, request: Uui
             // contract keeps a copy of its own, which whoever reads the contract may open.
             let sealed = s(&found, "sealed_document").map(str::to_string);
             let signed = match sealed.as_deref().and_then(|u| u.rsplit('/').next()).and_then(|f| f.parse::<Uuid>().ok()) {
-                Some(file) => k.copy_file(ctx, file, Some(("Contract", contract))).await?.get("url").and_then(Value::as_str).map(str::to_string),
+                Some(file) => {
+                    let copy = k.copy_file(ctx, file, Some(("Contract", contract))).await?;
+                    // The signed copy's words, where Drive is installed (S7-X2).
+                    let url = copy.get("url").and_then(Value::as_str).map(str::to_string);
+                    if let Some(copied) = url.as_deref().and_then(|u| u.rsplit('/').next()).and_then(|f| f.parse::<Uuid>().ok()) {
+                        crate::words::ask(k, ctx, tx, contract, copied).await?;
+                    }
+                    url
+                }
                 None => sealed,
             };
             json!({"status": "Signed", "signed_document": signed, "signed_on": completed.map(|c| c.to_string())})

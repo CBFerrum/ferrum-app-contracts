@@ -1,0 +1,16 @@
+# Contracts' connector with Drive: the words of an uploaded PDF go into the contract's search text. Offered where both apps are
+# installed; ships with Contracts.
+id: contracts-drive
+name: Contracts and Drive
+version: 0.1.0
+publisher: cbferrum
+summary: Find a contract by what its uploaded PDF says: Drive reads the PDF, Contracts keeps the words for search
+categories: [productivity]
+license: AGPL-3.0-only
+homepage: https://github.com/CBFerrum/ferrum-app-contracts
+support: https://github.com/CBFerrum/ferrum-app-contracts/issues
+runtime: native
+platform: ">=0.4.0, <0.5"
+requires: {contracts: ">=0.15", drive: ">=0.25"}
+packages: [contracts_drive]
+uninstall: ask

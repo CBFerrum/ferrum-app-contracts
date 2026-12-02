@@ -26,6 +26,7 @@ similar = "2"
 # Its tests send contracts through Sign, with a PDF made here, and check that its interface is a
 # release the platform takes.
 ferrum-app-sign = { git = "https://github.com/CBFerrum/ferrum-app-sign", branch = "main" }
+ferrum-app-drive = { git = "https://github.com/CBFerrum/ferrum-app-drive", branch = "main" }
 lopdf = { version = "0.45", default-features = false }
 ferrum-apps = { git = "https://github.com/CBFerrum/Ferrum", branch = "main" }
 tokio = { version = "1.45", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }

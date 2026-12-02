@@ -150,6 +150,8 @@ pub(crate) async fn freeze(k: &Kernel, tx: &mut Tx, ctx: &Ctx, doc: &Doc, by: &s
         }
         versions.push(obj(json!({"version_no": version, "file": s(doc, "document"), "sha256": sha, "made_by": by, "made_at": at, "reason": reason})));
         k.set_child_rows_tx(ctx, tx, "Contract", "versions", contract, versions).await?;
+        // An attached PDF has no words of its own: Drive reads them, where Drive is installed (S7-X2).
+        crate::words::ask(k, ctx, tx, contract, file).await?;
         return Ok(None);
     };
     let title = s(doc, "title").unwrap_or("Contract");
@@ -592,6 +594,9 @@ impl DocHook for ContractHook {
                 // A copy of the contract's own, read by whoever reads the contract; the caller must be able to read it.
                 // ponytail: copy_file commits on its own; a refused action after it leaves a copy on the contract.
                 let copy = hc.kernel.copy_file(hc.ctx, file, Some(("Contract", contract))).await?;
+                if let Some(copied) = copy.get("url").and_then(Value::as_str).and_then(|u| u.rsplit('/').next()).and_then(|f| f.parse::<Uuid>().ok()) {
+                    crate::words::ask(hc.kernel, &system, hc.tx, contract, copied).await?;
+                }
                 signed_elsewhere(copy.get("url").and_then(Value::as_str).unwrap_or_default(), on, &by, &hc.ctx.email)
             }
             "renew_contract" => return crate::term::renew(hc, doc).await.map(Some),
