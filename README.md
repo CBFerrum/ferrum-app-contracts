@@ -49,7 +49,7 @@ governs.
 | **Kind** | Own interface at `/contracts/`, plus Ferrum's generic records screens for every entity |
 | **What it adds** | 5 main entities and 5 child tables, 3 roles, 1 approval policy, 4 reports, 2 document templates (print formats), 3 message templates, 1 menu module, 2 seeded contract types |
 | **Depends on** | Ferrum core alone. Signing through **Sign** is its connector, `contracts-sign`, offered where Sign is installed too |
-| **Works with** | Sign, Parties (customers and suppliers), CRM, Selling, Buying, HR, Projects, Documents (templates) |
+| **Works with** | Sign, Drive (the words of uploaded PDFs), Parties (customers and suppliers), CRM, Selling, Buying, HR, Projects, Documents (templates) |
 | **Languages** | English, Arabic (right to left), Hindi; a workspace can change any interface word |
 | **Tests** | 5 Rust tests (one walks a whole year of contracts end to end) and UI tests |
 | **Licence** | AGPL-3.0-only |
@@ -269,7 +269,7 @@ governs.
 
 | Feature | What it does |
 |---|---|
-| **Search** | A contract is found by counterparty and by the words of its latest frozen body. Text inside an uploaded PDF is not searched. |
+| **Search** | A contract is found by counterparty and by the words of its latest frozen body. Where Drive is installed, it is also found by the words of its uploaded PDF and of its signed copy, and, where Drive has a recognition service, of a scanned one. |
 | **Contracts by State** | Contracts with their value, grouped by state, type, owner or category. |
 | **Contracts Ending or Renewing** | Contracts ending or renewing in a period. |
 | **Obligations Due** | Obligations due up to a date. |
@@ -378,6 +378,7 @@ records are optional and appear when the matching app is installed.
 | With | How | Needs |
 |---|---|---|
 | **Sign** | Signature requests, order of signing, sealed PDF back on the contract, through Sign's operations `sign.sign_request.create`, `.update`, `.send` and `.read` (`^0.3`, declared in `uses`) | Sign installed (the connector `contracts-sign`, package `contracts_sign`, ships with Contracts); `FERRUM_PDF_URL` for the PDF service |
+| **Drive** (`contracts_drive`) | The words of an attached PDF and of a signed copy, and of a scan where Drive recognises text, kept in the contract's search text, through Drive's operations `drive.drive_derivative_request.create` and `.result` (`^0.4`, declared in `uses`) and its event `drive.derivative_ready`; a contract saves as it did without Drive | Drive app (its derivative engine); scans need Drive's recognition service |
 | **Parties** (`contracts_parties`) | Customer, Supplier and Contact links on a contract | Parties app |
 | **CRM** (`contracts_crm`) | Opportunity the contract closes | CRM app |
 | **Selling** (`contracts_selling`) | Sales order the contract governs; on a sales order, the contract or master it is made under | ERP selling |
@@ -414,7 +415,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 | Recurring obligations, evidence upload | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 |
 | Amendments and master agreements with orders beneath | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 |
 | Searchable repository by metadata | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Full-text search inside uploaded PDFs | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Full-text search inside uploaded PDFs | ✅¹⁰ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | AI reads a contract and fills its fields | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | AI review against a playbook | ❌ | ✅ | 🟡 | ✅ | 🟡 | ✅ |
 | Confidential contracts by owner, reader and role | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -434,6 +435,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 ⁷ The approval policy is editable in Customize; the lifecycle states are fixed in code.
 ⁸ Agiloft offers an on-premises option.
 ⁹ Ferrum Contracts: the other side signs in as a customer and reads their contracts, read only; reviewing, redlining and signing there are not built (signing is by the link Sign mails).
+¹⁰ Through Drive, which reads the PDF: `tests/words_it.rs` (`an_attached_pdf_becomes_searchable`, `a_replaced_document_ignores_the_old_result`, `without_drive_derivatives_the_contract_saves`, `a_scanned_pdf_is_asked_for_recognition_once`). Needs Drive; scanned PDFs need Drive's recognition service.
 ### 🏆 Where Contracts stands out
 
 - 🔏 **Approvals bound to what was approved**, with separation of duties and reminders built in.
@@ -447,7 +449,6 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 
 - ✏️ **Redlining and negotiation** with the counterparty, and a counterparty portal that does more than read.
 - 🤖 **AI** that reads a contract, fills its fields and checks it against a playbook.
-- 🔎 **Full-text search** inside uploaded PDFs.
 - 📈 **Dashboards** and analytics, and years of integrations with other vendors' systems.
 
 > [!NOTE]
@@ -457,6 +458,7 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 
 ### ✅ Recently shipped
 
+- [x] **0.16.0.** The words of an uploaded PDF and of a signed copy are searchable where Drive is installed, scanned ones where Drive can recognise them; every connector (Sign, Drive, Parties, Projects, CRM, Selling, Buying, HR) is installable.
 - [x] **0.14.0.** Contracts installs without Sign; signing is its connector `contracts-sign`, which hears Sign's events.
 - [x] **0.13.0.** A Counterparty portal role: the other side reads the contracts that name them.
 - [x] **0.12.1.** Sign's operations used at `^0.3`, as Sign has them now.
@@ -496,7 +498,6 @@ Compared with five contract lifecycle management products: Ironclad, DocuSign CL
 - [ ] Signature boxes placed by marks in an uploaded PDF.
 
 **Repository and search**
-- [ ] Search inside the text of an uploaded PDF.
 - [ ] Contract read by AI: parties, dates, value and clauses proposed into the fields.
 
 **Term and termination**

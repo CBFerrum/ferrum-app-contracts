@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.16.0
+
+Needs the same platform as 0.15.0. Packages: `contracts` 0.12.2 (unchanged), `contracts_drive` 0.1.0 (new). New connector app
+`contracts-drive` (`connectors/drive/app.yaml`, `CONNECTOR_DRIVE_MANIFEST`), which needs Drive 0.25 or later with its derivative
+engine (package `drive` 0.4).
+
+- **The words of an uploaded PDF.** Where Drive is installed, a PDF attached to a contract is asked of Drive for its text when it is
+  frozen as a version, and so is a signed copy when it comes back or is recorded; Drive's answer (its event
+  `drive.derivative_ready`) is kept in the contract's search text, so a contract is found by what its PDF says. Only the file the
+  contract holds now is kept: an answer for a replaced document is ignored; a typed contract keeps its body's own words; a repeat of
+  the event or of the request changes nothing. A scan (a page Drive says has no text of its own) is asked for once more, as
+  recognition, where Drive has a recognition service. Without Drive, nothing changes.
+- **Every connector installable.** The connectors with Parties, Projects, CRM, Selling, Buying and HR each have their manifest
+  (`connectors/<name>/app.yaml`, constants `CONNECTOR_*_MANIFEST`) and `CONNECTOR_MANIFESTS` lists all eight for the server.
+
 ## 0.15.0
 
 Needs the platform with dashboards (Studio, S8). The app now ships a dashboard, "Contracts": number cards for contracts out for signature, active, ending in 90 days and obligations due and overdue, and charts of contracts by state and by type, ending by month and days from draft to signed. It is shared with Contract Manager, Contract Approver and Legal; each person sees only the figures of what they may read, so a confidential contract counts only for who may read it. Package `contracts` 0.12.2. No database change.
