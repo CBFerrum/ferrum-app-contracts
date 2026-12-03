@@ -3,6 +3,7 @@
   kind: settings
   module: contracts
   description: "When a contract needs approval, who signs for the organisation, and when people are reminded."
+  agent: {money: false, decides: [approval_threshold, signatory_name, signatory_email], sends: false}
   fields:
     - {name: approval_threshold, type: currency, default: 10000, description: "Contracts worth this much or more are approved by a Contract Approver first (read by the package's approval policy on Approve It)"}
     - {name: signatory_name, type: data, required: true, description: "Who signs contracts for the organisation when a contract names no signatories"}
@@ -29,6 +30,7 @@
   module: contracts
   title_field: type_name
   description: "A kind of contract: the document template its body is made from, its clauses, and how it renews."
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: type_name, type: data, required: true, unique: true, in_list: true}
     - {name: template, type: data, required: true, default: contracts.services_agreement, in_list: true,
@@ -56,6 +58,7 @@
   module: contracts
   title_field: clause_name
   description: Wording approved for use in contracts.
+  agent: {money: false, decides: [approved], sends: false}
   fields:
     - {name: clause_name, type: data, required: true, unique: true, in_list: true}
     - {name: category, type: select, options: [Payment, Liability, Confidentiality, Termination, Data Protection, Intellectual Property, Other], default: Other, in_list: true, in_filter: true}
@@ -114,6 +117,7 @@
   description: An agreement from draft to signature and through its term. Its terms are kept once it leaves its draft.
   search_fields: [counterparty_name, body_text]
   owner_fields: [owner, readers.email, signatories.email]
+  agent: {money: false, decides: [confidential, readers], sends: false}
   fields:
     - {name: title, type: data, required: true, in_list: true}
     - {name: kind, type: link, to: ContractType, label: Type, in_list: true, in_filter: true,
@@ -179,6 +183,7 @@
       condition: "(doc.status == 'Signed' || doc.status == 'Active') && doc.amends == null"
       params: []
       contract:
+        agent: {money: false, destructive: false, decides: false}
         effect: transactional_action
         completion: "A draft amendment of this contract exists, starting from its terms; its changes take effect on the contract once it is signed and its start day has come"
         returns: {type: object, properties: {entity: {type: string, const: Contract}, id: {type: string, format: uuid, x-ferrum-link: Contract}}}
@@ -187,6 +192,7 @@
       permission: write
       condition: "doc.status == 'Draft' && doc.requested_by != null && doc.owner == null"
       contract:
+        agent: {money: false, destructive: false, decides: false}
         effect: transactional_action
         completion: "The request has an owner, who drafts it; whoever asked is told"
         returns: {type: object, properties: {owner: {type: string, format: email}}}
@@ -196,6 +202,7 @@
       condition: "doc.status == 'Draft' || doc.status == 'Approved'"
       params: [{name: reason, type: text, label: Why, required: true}]
       contract:
+        agent: {money: false, destructive: true, decides: false}
         effect: transactional_action
         completion: "The contract is Withdrawn with the reason; it is never submitted, signed, renewed or reminded. Whoever asked for it is told"
         returns: {type: object, properties: {status: {type: string, const: Withdrawn}}}
@@ -204,6 +211,7 @@
       permission: write
       condition: "doc.status == 'Draft'"
       contract:
+        agent: {money: false, destructive: false, decides: false}
         effect: transactional_action
         completion: "Its body is frozen as its next version and its approval is asked: the contract is In Review, or Approved when no step applies"
         returns: {type: object, properties: {status: {type: string, enum: [In Review, Approved]}, approval: {type: [object, "null"]}}}
@@ -215,13 +223,14 @@
       # it is asked: asked again by anyone else, whoever submitted it could decide it.
       condition: "doc.status == 'In Review' && doc.submitted_by == user.email && (user.is_admin || 'Contract Manager' in user.roles || 'Legal' in user.roles)"
       condition_message: "a Contract Manager or Legal asks for a contract's approval, by Submit It; asked again, only by whoever submitted it"
-      contract: {completion: "The contract is approved, bound to its terms, its clauses' wording and its PDF as they are now"}
+      contract: {agent: {money: false, destructive: false, decides: true}, completion: "The contract is approved, bound to its terms, its clauses' wording and its PDF as they are now"}
     - name: withdraw_approval
       label: Withdraw Approval
       permission: write
       condition: "doc.status == 'Approved'"
       params: [{name: reason, type: text, label: Why, required: true}]
       contract:
+        agent: {money: false, destructive: false, decides: false}
         effect: transactional_action
         completion: "The contract is back in its draft with the reason given, bound to no approval: its terms, notice days and signatories may change, and it is approved again only through Submit It"
         returns: {type: object, properties: {status: {type: string, const: Draft}}}
@@ -234,6 +243,7 @@
         - {name: signed_by, type: text, label: Signed By, required: true, description: "Who signed it, on each side"}
         - {name: signed_on, type: date, label: Signed On, required: true}
       contract:
+        agent: {money: false, destructive: false, decides: true}
         effect: transactional_action
         completion: "The contract is Signed with a copy of the uploaded file as its signed document, marked signed elsewhere with who signed and when"
         returns: {type: object, properties: {status: {type: string, const: Signed}}}
@@ -242,6 +252,7 @@
       permission: write
       condition: "(doc.status == 'Active' || doc.status == 'Expired') && doc.renewed_by == null && doc.amends == null"
       contract:
+        agent: {money: false, destructive: false, decides: true}
         effect: transactional_action
         completion: "Its next term exists: the same contract with a later end and a new version of its body, or a new draft linked to it, as its type says"
         returns:
@@ -271,6 +282,7 @@
       condition: "(doc.status == 'Signed' || doc.status == 'Active') && doc.amends == null"
       params: [{name: reason, type: text, label: Why, required: true}]
       contract:
+        agent: {money: false, destructive: true, decides: true}
         effect: transactional_action
         completion: "The contract is Terminated on the workspace's day with the reason given; it no longer renews, expires or reminds"
         returns: {type: object, properties: {status: {type: string, const: Terminated}}}
@@ -284,6 +296,7 @@
   module: contracts
   title_field: description
   description: Something a contract commits to, or a milestone in it, owned and due.
+  agent: {money: false, decides: false, sends: false}
   fields:
     - {name: contract, type: link, to: Contract, required: true, in_list: true, in_filter: true}
     - {name: description, type: data, required: true, in_list: true}

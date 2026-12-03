@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+The app now says what an agent's calls are (AG-4). Approving, recording a signed copy, renewing and terminating a contract, sending it for signature, and changing settings, clause approval, confidentiality or readers stay a person's decision; withdrawing and terminating a contract are destructive. Nothing leaves or moves money. Packages `contracts` 0.12.1 and `contracts_sign` 0.1.1. No code or database change.
+
 ## 0.14.0
 
 Needs the same platform as 0.13.0. Packages: `contracts` 0.12.0 (no longer depends on Sign: Send for Signature, the
