@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+Needs the platform with dashboards (Studio, S8). The app now ships a dashboard, "Contracts": number cards for contracts out for signature, active, ending in 90 days and obligations due and overdue, and charts of contracts by state and by type, ending by month and days from draft to signed. It is shared with Contract Manager, Contract Approver and Legal; each person sees only the figures of what they may read, so a confidential contract counts only for who may read it. Package `contracts` 0.12.2. No database change.
+
 ## 0.14.1
 
 The app now says what an agent's calls are (AG-4). Approving, recording a signed copy, renewing and terminating a contract, sending it for signature, and changing settings, clause approval, confidentiality or readers stay a person's decision; withdrawing and terminating a contract are destructive. Nothing leaves or moves money. Packages `contracts` 0.12.1 and `contracts_sign` 0.1.1. No code or database change.
