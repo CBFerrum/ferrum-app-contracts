@@ -329,3 +329,44 @@ fn without_drive_derivatives_the_contract_saves() {
         assert_eq!(held["status"], "Approved", "approved as it always was");
     });
 }
+
+#[test]
+fn a_scanned_pdf_is_asked_for_recognition_once() {
+    run(async {
+        let w = boot(true).await;
+        let scan = w.upload("scan").await;
+        let contract = w.contract("Scanned terms", &scan).await;
+        w.act(contract, "submit_contract", Value::Null).await;
+        assert_eq!(w.requests(contract, "ocr").await, 0, "recognition is asked only of a scan");
+
+        // Drive read the page and found no words, and says it is a scan: the same file is asked for as `ocr`, once, however
+        // often the event comes.
+        let (request, source) = w.made(contract, "text", None, json!({"pages": 1, "chars": 0, "scanned": true})).await;
+        w.told(contract, request, "text", source).await;
+        w.told(contract, request, "text", source).await;
+        assert_eq!(w.requests(contract, "ocr").await, 1, "one request for recognition (the gate key names the contract and the file)");
+        assert_eq!(w.body(contract).await, None, "no words yet");
+
+        // Drive's recognition is kept as a text result is.
+        let (ocr, ocr_source) = w.made(contract, "ocr", Some("invoice ninety"), json!({"pages": 1, "chars": 14, "scanned": true})).await;
+        assert_eq!(ocr_source, source, "the same file");
+        w.told(contract, ocr, "ocr", source).await;
+        assert_eq!(w.body(contract).await.as_deref(), Some("invoice ninety"));
+        assert_eq!(w.found("ninety").await, 1, "found by what the scan says");
+        assert_eq!(w.requests(contract, "ocr").await, 1, "and nothing more is asked");
+    });
+}
+
+#[test]
+fn a_pdf_with_no_words_that_is_not_scanned_asks_nothing() {
+    run(async {
+        let w = boot(true).await;
+        let blank = w.upload("blank").await;
+        let contract = w.contract("Blank terms", &blank).await;
+        w.act(contract, "submit_contract", Value::Null).await;
+        let (request, source) = w.made(contract, "text", None, json!({"pages": 1, "chars": 0, "scanned": false})).await;
+        w.told(contract, request, "text", source).await;
+        assert_eq!(w.requests(contract, "ocr").await, 0, "a PDF that is not a scan is not read again");
+        assert_eq!(w.body(contract).await, None);
+    });
+}
