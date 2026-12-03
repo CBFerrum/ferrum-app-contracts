@@ -42,6 +42,37 @@ pub const CONNECTOR_MANIFEST: &str = include_str!("../connectors/sign/app.yaml")
 /// this crate's. It ships with Contracts.
 pub const CONNECTOR_DRIVE_MANIFEST: &str = include_str!("../connectors/drive/app.yaml");
 
+/// The manifest of the connector app for the customer, supplier or contact a contract is with (`connectors/parties/app.yaml`, package `contracts_parties`). It ships with Contracts.
+pub const CONNECTOR_PARTIES_MANIFEST: &str = include_str!("../connectors/parties/app.yaml");
+
+/// The manifest of the connector app for the project a contract governs (`connectors/projects/app.yaml`, package `contracts_projects`). It ships with Contracts.
+pub const CONNECTOR_PROJECTS_MANIFEST: &str = include_str!("../connectors/projects/app.yaml");
+
+/// The manifest of the connector app for the opportunity a contract closes (`connectors/crm/app.yaml`, package `contracts_crm`). It ships with Contracts.
+pub const CONNECTOR_CRM_MANIFEST: &str = include_str!("../connectors/crm/app.yaml");
+
+/// The manifest of the connector app for the sales order a contract governs (`connectors/selling/app.yaml`, package `contracts_selling`). It ships with Contracts.
+pub const CONNECTOR_SELLING_MANIFEST: &str = include_str!("../connectors/selling/app.yaml");
+
+/// The manifest of the connector app for the purchase order a contract governs (`connectors/buying/app.yaml`, package `contracts_buying`). It ships with Contracts.
+pub const CONNECTOR_BUYING_MANIFEST: &str = include_str!("../connectors/buying/app.yaml");
+
+/// The manifest of the connector app for the employee a contract is with (`connectors/hr/app.yaml`, package `contracts_hr`). It ships with Contracts.
+pub const CONNECTOR_HR_MANIFEST: &str = include_str!("../connectors/hr/app.yaml");
+
+/// Every connector manifest this app ships (Sign, Drive, and the six with the apps whose records a contract names), for the
+/// server to list each under the features of the apps it requires.
+pub const CONNECTOR_MANIFESTS: [&str; 8] = [
+    CONNECTOR_MANIFEST,
+    CONNECTOR_DRIVE_MANIFEST,
+    CONNECTOR_PARTIES_MANIFEST,
+    CONNECTOR_PROJECTS_MANIFEST,
+    CONNECTOR_CRM_MANIFEST,
+    CONNECTOR_SELLING_MANIFEST,
+    CONNECTOR_BUYING_MANIFEST,
+    CONNECTOR_HR_MANIFEST,
+];
+
 /// This app's metadata packages, embedded at build time.
 pub fn packages() -> std::result::Result<Vec<ferrum_meta::Package>, ferrum_meta::MetaError> {
     ferrum_meta::catalog::load_embedded(EMBEDDED)
@@ -168,5 +199,30 @@ mod tests {
         assert!(m.requires.is_empty(), "Contracts itself needs no other app");
         let d = ferrum_apps::AppManifest::parse(CONNECTOR_DRIVE_MANIFEST).expect("connectors/drive/app.yaml");
         assert_eq!(d.requires.keys().map(String::as_str).collect::<Vec<_>>(), ["contracts", "drive"], "the connector is for the two together");
+    }
+
+    #[test]
+    fn every_connector_manifest_names_one_of_our_packages() {
+        let ours: Vec<String> = packages().expect("app packages").into_iter().map(|p| p.name().to_string()).collect();
+        let mut named: Vec<String> = Vec::new();
+        for manifest in CONNECTOR_MANIFESTS {
+            let m = ferrum_apps::AppManifest::parse(manifest).expect("a connector manifest");
+            assert_eq!(m.packages.len(), 1, "{}: one package", m.id);
+            let package = &m.packages[0];
+            assert!(ours.contains(package), "{}: {package} is one of this app's packages", m.id);
+            assert!(m.requires.contains_key("contracts"), "{}: it needs Contracts", m.id);
+            let all = packages().expect("app packages");
+            let found = all.iter().find(|p| p.name() == package).expect("the package");
+            assert!(found.manifest.depends.iter().any(|d| d == "contracts"), "{package} depends on contracts");
+            named.push(package.clone());
+        }
+        // A connector package added without its manifest is found here.
+        let mut unnamed: Vec<&String> = ours.iter().filter(|p| *p != "contracts" && !named.contains(p)).collect();
+        unnamed.sort();
+        assert!(unnamed.is_empty(), "packages no connector manifest names: {unnamed:?}");
+        let mut once = named.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(once.len(), named.len(), "each package is named by exactly one manifest");
     }
 }

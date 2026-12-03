@@ -1,0 +1,15 @@
+# Contracts' connector with HR: the employee a contract is with. Offered where the apps it names are installed; ships with Contracts.
+id: contracts-hr
+name: Contracts and HR
+version: 0.1.0
+publisher: cbferrum
+summary: The employee a contract is with
+categories: [productivity]
+license: AGPL-3.0-only
+homepage: https://github.com/CBFerrum/ferrum-app-contracts
+support: https://github.com/CBFerrum/ferrum-app-contracts/issues
+runtime: native
+platform: ">=0.4.0, <0.5"
+requires: {contracts: ">=0.16", hr: ">=0.26"}
+packages: [contracts_hr]
+uninstall: ask
