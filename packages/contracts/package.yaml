@@ -1,5 +1,5 @@
 package: contracts
-version: 0.12.0
+version: 0.12.2
 label: Contracts
 description: "Contracts from contract types and approved clauses, their body generated and kept by version, approval by policy, signature through Sign, activation, renewal, notice, obligations and reminders"
 depends: [core]
@@ -216,3 +216,104 @@ personal_data:
   - {entity: Contract, match: requested_by, erase: [requested_by, request_note]}
   - {entity: Obligation, match: owner, retain: "Who answered for a contract's obligation is part of its record"}
   - {entity: Clause, match: versions.changed_by, retain: "Who changed approved wording is the clause library's record"}
+
+# The Contracts dashboard (S8-A-CON): what a contract manager looks at first. Every number is read with the viewer's own rights, so a
+# confidential contract counts only for who may read it; amendments count on the contract they amend, never on their own.
+studio:
+  - entity: NumberCard
+    name: Contracts out for signature
+    record:
+      module: contracts
+      format: int
+      spec: {entity: Contract, filters: [[status, "=", Out for Signature], [amends, "is", "not set"]], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: NumberCard
+    name: Contracts active
+    record:
+      module: contracts
+      format: int
+      spec: {entity: Contract, filters: [[status, "=", Active], [amends, "is", "not set"]], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: NumberCard
+    name: Contracts ending in 90 days
+    record:
+      module: contracts
+      format: int
+      spec: {entity: Contract, filters: [[status, in, [Signed, Active]], [amends, "is", "not set"]], measures: [{fn: count}], date_range: {field: ends_on, from: today, to: today+90d}}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: NumberCard
+    name: Contract obligations due in 30 days
+    record:
+      module: contracts
+      format: int
+      spec: {entity: Obligation, filters: [[status, "=", Open]], measures: [{fn: count}], date_range: {field: due_on, from: today, to: today+30d}}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: NumberCard
+    name: Contract obligations overdue
+    record:
+      module: contracts
+      format: int
+      target: "0"
+      direction: Lower is better
+      spec: {entity: Obligation, filters: [[status, "=", Open], [overdue, "=", 1]], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: DashboardChart
+    name: Contracts by state
+    record:
+      module: contracts
+      chart_type: donut
+      source: query
+      spec: {entity: Contract, filters: [[amends, "is", "not set"]], group_by: [{field: status}], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: DashboardChart
+    name: Contracts by type
+    record:
+      module: contracts
+      chart_type: bar
+      source: query
+      spec: {entity: Contract, filters: [[amends, "is", "not set"]], group_by: [{field: contract_type}], measures: [{fn: count}]}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: DashboardChart
+    name: Contracts ending by month
+    record:
+      module: contracts
+      chart_type: bar
+      source: query
+      spec: {entity: Contract, filters: [[status, in, [Signed, Active]], [amends, "is", "not set"]], group_by: [{field: ends_on, bucket: month}], measures: [{fn: count}], date_range: {field: ends_on, from: start_of_month, to: end_of_month+11m}}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: DashboardChart
+    name: Contracts days from draft to signed
+    record:
+      module: contracts
+      chart_type: line
+      source: builtin
+      builtin_report: contract_cycle_time
+      x_field: month
+      y_fields: [average_days, median_days]
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
+  - entity: Dashboard
+    name: Contracts
+    record:
+      module: contracts
+      refresh_interval: 300
+      layout:
+        - {i: signing, x: 0, y: 0, w: 3, h: 2, type: card, card: Contracts out for signature}
+        - {i: active, x: 3, y: 0, w: 3, h: 2, type: card, card: Contracts active}
+        - {i: ending, x: 6, y: 0, w: 3, h: 2, type: card, card: Contracts ending in 90 days}
+        - {i: due, x: 9, y: 0, w: 3, h: 2, type: card, card: Contract obligations due in 30 days}
+        - {i: states, x: 0, y: 2, w: 4, h: 4, type: chart, chart: Contracts by state}
+        - {i: types, x: 4, y: 2, w: 4, h: 4, type: chart, chart: Contracts by type}
+        - {i: late, x: 8, y: 2, w: 4, h: 2, type: card, card: Contract obligations overdue}
+        - {i: months, x: 0, y: 6, w: 6, h: 4, type: chart, chart: Contracts ending by month}
+        - {i: cycle, x: 6, y: 6, w: 6, h: 4, type: chart, chart: Contracts days from draft to signed}
+      sharing: roles
+      roles: [{role: Contract Manager}, {role: Contract Approver}, {role: Legal}]
