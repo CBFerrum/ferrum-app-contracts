@@ -45,7 +45,8 @@ async fn scenario() {
     let names: Vec<String> = ferrum_app_contracts::packages().unwrap().iter().map(|p| p.name().to_string()).collect();
     hooks.app("contracts", &names, ferrum_app_contracts::register);
     hooks.own("contracts", &names);
-    hooks.app("studio", &studio_pkgs, ferrum_studio::register).own("studio", &studio_pkgs);
+    let studio: Vec<String> = studio_pkgs.iter().map(|p| p.name().to_string()).collect();
+    hooks.app("studio", &studio, ferrum_studio::register).own("studio", &studio);
     let k = Kernel::boot(db, catalog, hooks, KernelSettings::default(), None).await.expect("boot");
     ferrum_domain::maintenance(&k).await.expect("partitions");
     let tenant = k
